@@ -16,7 +16,7 @@ docs/gauntlet-sample.json. Without it, the human-readable report is unchanged.
 No third-party deps — raw CDP over a hand-rolled WebSocket so it runs anywhere
 Python 3 does.
 """
-import argparse, base64, json, os, shutil, socket, struct, subprocess, sys, tempfile, time, http.client
+import argparse, base64, json, os, pathlib, shutil, socket, struct, subprocess, sys, tempfile, time, http.client
 
 
 def ws_eval(port, expr, timeout=20):
@@ -82,9 +82,16 @@ def main():
     # Isolated, OS-appropriate temp dirs (not a hardcoded /tmp, which doesn't exist on Windows).
     profile = tempfile.mkdtemp(prefix="fortress-gauntlet-")
     home = tempfile.mkdtemp(prefix="fortress-gauntlet-home-")
+    # Probe from a local file:// page, not about:blank. Since Chromium 159 the initial
+    # about:blank is not a secure context, so [SecureContext] APIs (navigator.deviceMemory,
+    # navigator.gpu) are absent there. file:// is a secure context, like the https pages
+    # detectors run on.
+    page = os.path.join(home, "gauntlet.html")
+    with open(page, "w", encoding="utf-8") as f:
+        f.write("<!doctype html><title>gauntlet</title>")
     cmd = [launcher, "--headless=new", "--no-sandbox", "--disable-gpu",
            f"--remote-debugging-port={args.port}",
-           f"--user-data-dir={profile}", "about:blank"]
+           f"--user-data-dir={profile}", pathlib.Path(page).as_uri()]
     if os.name == "nt":
         cmd = ["cmd", "/c", *cmd]   # a .cmd launcher must run through the shell interpreter
     proc = subprocess.Popen(
@@ -116,7 +123,9 @@ def main():
               if(navigator.gpu){
                 var a=await navigator.gpu.requestAdapter();
                 webgpuAdapter=!!a;
-                if(a && a.requestAdapterInfo){ try{ webgpuVendor=(await a.requestAdapterInfo()).vendor||''; }catch(e){} }
+                // adapter.info replaced the removed requestAdapterInfo(); keep the old call as a fallback.
+                if(a){ try{ var info=a.info || (a.requestAdapterInfo ? await a.requestAdapterInfo() : null);
+                            webgpuVendor=(info && info.vendor)||''; }catch(e){} }
               }
             }catch(e){}
             var g=document.createElement('canvas').getContext('webgl');
@@ -140,9 +149,11 @@ def main():
         })()""")
         r = json.loads(checks)
 
-        hc = r["hardwareConcurrency"]
-        dm = r["deviceMemory"]
-        langs = r["languages"]
+        # JSON.stringify drops undefined values, so a missing API must fail its
+        # invariant instead of raising KeyError.
+        hc = r.get("hardwareConcurrency")
+        dm = r.get("deviceMemory")
+        langs = r.get("languages")
         invariants = {
             "webdriver is false": r["webdriver"] is False,
             "platform is Win32": r["platform"] == "Win32",
