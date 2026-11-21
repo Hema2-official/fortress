@@ -1,5 +1,5 @@
 diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
-index 44aa417..bcfbdc7 100644
+index 44aa417..64f91b0 100644
 --- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
 +++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
 @@ -39,6 +39,9 @@
@@ -12,7 +12,7 @@ index 44aa417..bcfbdc7 100644
  #include "base/strings/stringprintf.h"
  #include "base/synchronization/lock.h"
  #include "base/task/single_thread_task_runner.h"
-@@ -207,6 +210,38 @@ unsigned WebGLRenderingContextBase::max_active_webgl_contexts_on_worker_ = 0;
+@@ -207,6 +210,41 @@ unsigned WebGLRenderingContextBase::max_active_webgl_contexts_on_worker_ = 0;
  
  namespace {
  
@@ -37,6 +37,9 @@ index 44aa417..bcfbdc7 100644
 +  base::span<uint8_t> px = UNSAFE_BUFFERS(base::span<uint8_t>(data, n));
 +  for (size_t i = 0; i < n; ++i) {
 +    if ((i & 3u) == 3u) continue;  // skip alpha (RGBA); same shape as canvas2D noise
++    // Skip fully transparent texels too, as canvas 2D does.
++    const size_t alpha_index = (i & ~static_cast<size_t>(3)) + 3;
++    if (alpha_index < n && px[alpha_index] == 0) continue;
 +    const uint32_t ch = static_cast<uint32_t>(i & 3u);
 +    const uint32_t v = px[i];
 +    uint32_t z = seed ^ (static_cast<uint32_t>(i >> 2) * 374761393u) ^
@@ -51,7 +54,7 @@ index 44aa417..bcfbdc7 100644
  // LINT.IfChange(WebGLANGLEImplementation)
  enum class WebGLANGLEImplementation {
    // These values are persisted to logs. Entries should not be renumbered and
-@@ -4150,6 +4185,34 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
+@@ -4150,6 +4188,34 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
    if (isContextLost())
      return ScriptValue::CreateNull(script_state->GetIsolate());
    const int kIntZero = 0;
@@ -86,7 +89,7 @@ index 44aa417..bcfbdc7 100644
    switch (pname) {
      case GL_ACTIVE_TEXTURE:
        return GetUnsignedIntParameter(script_state, pname);
-@@ -4280,6 +4343,12 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
+@@ -4280,6 +4346,12 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
      case GL_SCISSOR_TEST:
        return GetBooleanParameter(script_state, pname);
      case GL_SHADING_LANGUAGE_VERSION:
@@ -99,7 +102,7 @@ index 44aa417..bcfbdc7 100644
        return WebGLAny(
            script_state,
            StrCat({"WebGL GLSL ES 1.0 (",
-@@ -4342,6 +4411,12 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
+@@ -4342,6 +4414,12 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
      case GL_VENDOR:
        return WebGLAny(script_state, String("WebKit"));
      case GL_VERSION:
@@ -112,7 +115,7 @@ index 44aa417..bcfbdc7 100644
        return WebGLAny(
            script_state,
            StrCat({"WebGL 1.0 (", String(ContextGL()->GetString(GL_VERSION)),
-@@ -4358,8 +4433,15 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
+@@ -4358,8 +4436,15 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
        return ScriptValue::CreateNull(script_state->GetIsolate());
      case WebGLDebugRendererInfo::kUnmaskedRendererWebgl:
        if (ExtensionEnabled(kWebGLDebugRendererInfoName)) {
@@ -130,7 +133,7 @@ index 44aa417..bcfbdc7 100644
        }
        SynthesizeGLError(
            GL_INVALID_ENUM, "getParameter",
-@@ -4367,8 +4449,12 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
+@@ -4367,8 +4452,12 @@ ScriptValue WebGLRenderingContextBase::getParameter(ScriptState* script_state,
        return ScriptValue::CreateNull(script_state->GetIsolate());
      case WebGLDebugRendererInfo::kUnmaskedVendorWebgl:
        if (ExtensionEnabled(kWebGLDebugRendererInfoName)) {
@@ -145,7 +148,7 @@ index 44aa417..bcfbdc7 100644
        }
        SynthesizeGLError(
            GL_INVALID_ENUM, "getParameter",
-@@ -4664,6 +4750,16 @@ WebGLShaderPrecisionFormat* WebGLRenderingContextBase::getShaderPrecisionFormat(
+@@ -4664,6 +4753,16 @@ WebGLShaderPrecisionFormat* WebGLRenderingContextBase::getShaderPrecisionFormat(
        return nullptr;
    }
  
@@ -162,7 +165,7 @@ index 44aa417..bcfbdc7 100644
    GLint range[2] = {0, 0};
    GLint precision = 0;
    ContextGL()->GetShaderPrecisionFormat(shader_type, precision_type, range,
-@@ -5515,6 +5611,7 @@ void WebGLRenderingContextBase::ReadPixelsHelper(GLint x,
+@@ -5515,6 +5614,7 @@ void WebGLRenderingContextBase::ReadPixelsHelper(GLint x,
        return;
      }
      ContextGL()->ReadPixels(x, y, width, height, format, type, data);

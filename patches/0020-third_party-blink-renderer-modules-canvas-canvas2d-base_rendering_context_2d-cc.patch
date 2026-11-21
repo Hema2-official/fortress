@@ -1,5 +1,5 @@
 diff --git a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
-index 95fa446..c2e411d 100644
+index 95fa446..5d7f3ad 100644
 --- a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
 +++ b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
 @@ -2,8 +2,17 @@
@@ -20,7 +20,7 @@ index 95fa446..c2e411d 100644
  #include <inttypes.h>
  
  #include <cmath>
-@@ -1519,6 +1528,46 @@ ImageData* BaseRenderingContext2D::getImageDataInternal(
+@@ -1519,6 +1528,51 @@ ImageData* BaseRenderingContext2D::getImageDataInternal(
      }
    }
  
@@ -45,6 +45,11 @@ index 95fa446..c2e411d 100644
 +        for (int ph_y = 0; ph_y < ph_h; ++ph_y) {
 +          uint8_t* ph_row = ph_px + ph_y * ph_rb;
 +          for (int ph_x = 0; ph_x < ph_w; ++ph_x) {
++            // Leave fully transparent pixels alone: real Chrome reads them back
++            // as RGB 0, so noised RGB with alpha 0 is a tell (TRANSPARENT_PIXEL).
++            if (ph_row[ph_x * 4 + 3] == 0) {
++              continue;
++            }
 +            const uint32_t ax = static_cast<uint32_t>(sx + ph_x);
 +            const uint32_t ay = static_cast<uint32_t>(sy + ph_y);
 +            for (int ch = 0; ch < 3; ++ch) {
